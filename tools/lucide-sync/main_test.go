@@ -63,9 +63,20 @@ func gz(b []byte) []byte {
 func TestExtractErrors(t *testing.T) {
 	good := tarball(map[string]string{"package/LICENSE": "ISC", "package/icons/users.svg": "<svg/>"})
 
-	if err := extract([]byte("not gzip"), []string{"users"}, t.TempDir()); err == nil {
-		t.Error("a tarball that is not gzip must be refused")
+	// A guard that is missing must show as a failed assertion, not a crash.
+	refused := func(what string, tgz []byte) {
+		t.Helper()
+		defer func() {
+			if r := recover(); r != nil {
+				t.Errorf("%s: crashed instead of returning an error: %v", what, r)
+			}
+		}()
+		if err := extract(tgz, []string{"users"}, t.TempDir()); err == nil {
+			t.Errorf("%s must be refused", what)
+		}
 	}
+	refused("a tarball that is not gzip", []byte("not gzip"))
+	refused("a corrupt tar stream", gz(bytes.Repeat([]byte{0xff}, 600)))
 
 	file := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(file, nil, 0o644); err != nil {
@@ -73,10 +84,6 @@ func TestExtractErrors(t *testing.T) {
 	}
 	if err := extract(good, []string{"users"}, filepath.Join(file, "sub")); err == nil || !strings.Contains(err.Error(), "mkdir") {
 		t.Errorf("an output directory that cannot be made must be reported as such, got %v", err)
-	}
-
-	if err := extract(gz(bytes.Repeat([]byte{0xff}, 600)), []string{"users"}, t.TempDir()); err == nil {
-		t.Error("a corrupt tar stream must be an error")
 	}
 
 	var trunc bytes.Buffer

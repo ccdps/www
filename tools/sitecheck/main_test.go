@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -124,6 +125,60 @@ func TestNothingReadIsAnError(t *testing.T) {
 	if os.Geteuid() != 0 {
 		if _, _, err := Check(dir); err == nil {
 			t.Fatal("an unreadable page must not pass")
+		}
+	}
+}
+
+type brokenReader struct{}
+
+func (brokenReader) Read([]byte) (int, error) { return 0, errors.New("boom") }
+
+// Every failure to read is an error: a page that cannot be read is not a page
+// that is clean.
+func TestUnreadableIsAnError(t *testing.T) {
+	if _, err := htmlRefs("x.html", brokenReader{}); err == nil {
+		t.Error("a page whose bytes cannot be read must be an error")
+	}
+	if _, _, err := Check(filepath.Join(t.TempDir(), "missing")); err == nil {
+		t.Error("a missing directory must be an error")
+	}
+	dir := site(t, map[string]string{"ok.html": "<p>x"})
+	if _, err := readBounded(filepath.Join(dir, "absent.html")); err == nil {
+		t.Error("a missing file must be an error")
+	}
+	if _, err := readBounded(dir); err == nil {
+		t.Error("a directory read as a file must be an error")
+	}
+	// A directory whose name looks like a page is walked into, not read.
+	nested := site(t, map[string]string{"ok.html": "<p>x", "d.html/inner.html": "<p>y"})
+	if bad, pages, err := Check(nested); err != nil || len(bad) != 0 || pages != 2 {
+		t.Errorf("a directory named d.html: bad=%v pages=%d err=%v", bad, pages, err)
+	}
+}
+
+func TestOnlyPagesAndStylesheetsAreRead(t *testing.T) {
+	dir := site(t, map[string]string{
+		"ok.html":   "<p>x",
+		"note.txt":  `<img src="https://example.org/a.png">`,
+		"app.js":    `a{background:url(https://example.org/a.png)}`,
+		"UPPER.CSS": `a{background:url(https://example.org/a.png)}`,
+	})
+	bad, _, err := Check(dir)
+	if err != nil || len(bad) != 1 || !strings.HasPrefix(bad[0], "UPPER.CSS") {
+		t.Errorf("only the page and the stylesheet are read: bad=%v err=%v", bad, err)
+	}
+}
+
+func TestRefusesOversizeFile(t *testing.T) {
+	dir := site(t, map[string]string{"ok.html": "<p>x"})
+	for size, wantErr := range map[int]bool{maxFile: false, maxFile + 1: true} {
+		p := filepath.Join(dir, "big.css")
+		if err := os.WriteFile(p, make([]byte, size), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, err := readBounded(p)
+		if (err != nil) != wantErr {
+			t.Errorf("size %d: err=%v, want error %v", size, err, wantErr)
 		}
 	}
 }

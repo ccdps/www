@@ -14,6 +14,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"io/fs"
@@ -71,7 +72,7 @@ func Check(dir string) (bad []string, pages int, err error) {
 			return nil
 		}
 		pages++
-		found, herr := htmlRefs(rel, b)
+		found, herr := htmlRefs(rel, bytes.NewReader(b))
 		bad = append(bad, found...)
 		return herr
 	})
@@ -97,8 +98,8 @@ func readBounded(p string) ([]byte, error) {
 	return b, nil
 }
 
-func htmlRefs(file string, src []byte) ([]string, error) {
-	doc, err := html.Parse(strings.NewReader(string(src)))
+func htmlRefs(file string, src io.Reader) ([]string, error) {
+	doc, err := html.Parse(src)
 	if err != nil {
 		return nil, err
 	}
