@@ -102,6 +102,27 @@ func TestExtractErrors(t *testing.T) {
 	}
 }
 
+type failing struct{}
+
+func (failing) Read([]byte) (int, error) { return 0, os.ErrClosed }
+
+func TestReadAllRefusesOversize(t *testing.T) {
+	if b, err := readAll(strings.NewReader("abcd"), 4); err != nil || string(b) != "abcd" {
+		t.Fatalf("exactly max must pass: %q %v", b, err)
+	}
+	if _, err := readAll(strings.NewReader("abcde"), 4); err == nil {
+		t.Fatal("max+1 bytes must be refused, not truncated")
+	}
+	if _, err := readAll(failing{}, 4); err == nil {
+		t.Fatal("a read error must be returned")
+	}
+	big := tarball(map[string]string{"package/icons/users.svg": strings.Repeat("x", maxEntry+1)})
+	dir := t.TempDir()
+	if err := extract(big, []string{"users"}, dir); err == nil {
+		t.Fatal("an oversized entry must be refused")
+	}
+}
+
 // The vendored files are the pinned release's: licence header, no script, and
 // exactly the icons this tool names (plus the LICENSE).
 func TestVendoredIcons(t *testing.T) {

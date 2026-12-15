@@ -34,7 +34,15 @@ set by `params.domain`. The visible title is `title` (fr) and
   other digest: `cd tools/lucide-sync && go run . ../../assets/icons`. They are
   inlined by `layouts/partials/icon.html` (`aria-hidden`, `stroke="currentColor"`,
   so they follow the tile colour in both colour schemes): no request, no script.
-  To add or change an icon, edit `Icons` in `tools/lucide-sync/main.go` and re-run.
+  To add or change an icon, edit `Icons` in `tools/lucide-sync/main.go` and re-run
+  (the output directory argument is required; downloads over 64 MiB or entries
+  over 1 MiB are refused, not truncated).
+- CI parses the built site with `tools/sitecheck` (golang.org/x/net/html) and
+  fails if any page or CSS file loads a resource off-site: `src`, `srcset`,
+  `poster`, `object data`, loading `<link href>`, and `url()`/`@import` in
+  `<style>`, `style=""` and `.css` files (`a href` navigation is allowed). Run
+  it by hand with `cd tools/sitecheck && go run . <built-dir>`. The Go tools
+  need Go 1.26 (pinned in the workflow with `actions/setup-go`).
 
 ## Build
 

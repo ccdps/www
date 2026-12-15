@@ -1,4 +1,4 @@
-{{- /* Inlines assets/icons/<name>.svg (Lucide), hidden from assistive technology: the tile's text says it all. */ -}}
+{{- /* Inlines assets/icons/<name>.svg (Lucide, ISC licence, see assets/icons/LICENSE), hidden from assistive technology: the tile's text says it all. */ -}}
 {{- with resources.Get (printf "icons/%s.svg" .) -}}
 {{- .Content | replaceRE `^<!--.*?-->\s*<svg` `<svg aria-hidden="true" focusable="false"` | safeHTML -}}
 {{- else -}}

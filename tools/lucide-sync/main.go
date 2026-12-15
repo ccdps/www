@@ -2,7 +2,9 @@
 // lucide-static npm tarball. The tarball is refused unless its sha512 is the
 // one the npm registry publishes; the SVG files are copied byte for byte.
 //
-//	go run ./tools/lucide-sync            (from the repository root's tools/lucide-sync module)
+//	cd tools/lucide-sync && go run . ../../assets/icons
+//
+// The output directory is required: nothing is written to a default place.
 package main
 
 import (
@@ -29,10 +31,11 @@ const (
 var Icons = []string{"key-round", "users", "git-branch"}
 
 func main() {
-	out := "assets/icons"
-	if len(os.Args) > 1 {
-		out = os.Args[1]
+	if len(os.Args) != 2 {
+		fmt.Fprintln(os.Stderr, "usage: lucide-sync <output-dir>   (from the repository root: assets/icons)")
+		os.Exit(2)
 	}
+	out := os.Args[1]
 	url := "https://registry.npmjs.org/lucide-static/-/lucide-static-" + version + ".tgz"
 	resp, err := http.Get(url)
 	if err != nil {
@@ -42,7 +45,7 @@ func main() {
 	if resp.StatusCode != 200 {
 		fail(fmt.Errorf("%s: %s", url, resp.Status))
 	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	b, err := readAll(resp.Body, maxTarball)
 	if err != nil {
 		fail(err)
 	}
@@ -50,6 +53,24 @@ func main() {
 		fail(err)
 	}
 	fmt.Printf("lucide-sync: lucide-static %s, %d icons + LICENSE into %s\n", version, len(Icons), out)
+}
+
+const (
+	maxTarball = 64 << 20
+	maxEntry   = 1 << 20
+)
+
+// readAll reads r whole and refuses more than max bytes, rather than handing
+// on a silently truncated file.
+func readAll(r io.Reader, max int64) ([]byte, error) {
+	b, err := io.ReadAll(io.LimitReader(r, max+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > max {
+		return nil, fmt.Errorf("more than %d bytes", max)
+	}
+	return b, nil
 }
 
 func fail(err error) { fmt.Fprintln(os.Stderr, "lucide-sync:", err); os.Exit(1) }
@@ -90,7 +111,7 @@ func extract(tgz []byte, names []string, dir string) error {
 		if !ok {
 			continue
 		}
-		data, err := io.ReadAll(io.LimitReader(tr, 1<<20))
+		data, err := readAll(tr, maxEntry)
 		if err != nil {
 			return err
 		}
