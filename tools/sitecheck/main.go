@@ -13,7 +13,8 @@
 // controls and spaces and removing tabs and newlines (WHATWG URL). The only
 // exceptions are navigation, listed explicitly: a[href], and link[href] whose
 // rel is only canonical and/or alternate; and xmlns declarations. Also refused
-// outright: <base>, <script> (the CSP forbids scripts), srcdoc, and meta
+// outright: <base>, <script> (the server's policy forbids scripts; see "sitecheck
+// csp"), srcdoc, and meta
 // http-equiv=refresh unless it redirects to a path of this site (Hugo's /fr/
 // alias page, layouts/alias.html): its content is parsed with the HTML
 // Standard's "shared declarative refresh steps" and the URL they yield is
@@ -22,8 +23,8 @@
 // srcset, imagesrcset and ping are split into their URLs first. <noscript>
 // content is parsed as elements and scanned.
 //
-// The style attribute, <style> elements, .css files and any attribute value
-// holding url() (SVG fill, filter, clip-path, mask, marker-*) are tokenized
+// The style attribute, <style> elements, .css files and EVERY other attribute
+// value (SVG fill, filter, clip-path, mask, marker-*...) are tokenized
 // as CSS Syntax Level 3 section 4 does, escapes consumed inside the tokens,
 // and every string-token and url-token (url(), src(), image-set(), image(),
 // @import) is judged; data: is allowed there. A malformed url() is refused.
@@ -51,6 +52,9 @@ const maxFile = 32 << 20
 func main() {
 	if len(os.Args) == 3 && os.Args[1] == "home" {
 		os.Exit(runHome(os.Args[2]))
+	}
+	if len(os.Args) == 3 && os.Args[1] == "csp" {
+		os.Exit(runCSP(os.Args[2]))
 	}
 	if len(os.Args) != 2 {
 		fmt.Fprintln(os.Stderr, "usage: sitecheck <built-site-dir>")
@@ -146,7 +150,7 @@ func htmlRefs(file string, src io.Reader) ([]string, error) {
 				bad = append(bad, fmt.Sprintf("%s: <base> is refused", file))
 			}
 			if tag == "script" {
-				bad = append(bad, fmt.Sprintf("%s: <script> is refused (the CSP forbids scripts)", file))
+				bad = append(bad, fmt.Sprintf("%s: <script> is refused (the site is served with script-src 'none')", file))
 			}
 			for _, a := range n.Attr {
 				bad = append(bad, attrRefs(file, tag, n.Attr, a)...)
@@ -245,10 +249,10 @@ func attrRefs(file, tag string, attrs []html.Attribute, a html.Attribute) []stri
 			report(a.Val)
 		}
 		// SVG presentation attributes (fill, filter, clip-path, mask,
-		// marker-*) take a CSS url().
-		if strings.Contains(strings.ToLower(a.Val), "url(") {
-			bad = append(bad, cssRefs(file, "<"+tag+" "+a.Key+">", a.Val)...)
-		}
+		// marker-*) take CSS values. Every value is tokenized, never
+		// pre-filtered on its text: a CSS escape ("u\72l(") hides "url(" from
+		// a text match yet the browser decodes it (CSS Syntax 3, 4.3.7).
+		bad = append(bad, cssRefs(file, "<"+tag+" "+a.Key+">", a.Val)...)
 	}
 	return bad
 }

@@ -58,18 +58,28 @@ func homeProblems(file string, doc *html.Node) []string {
 			if hasClass(n, "eyebrow") {
 				bad = append(bad, fmt.Sprintf("%s: <%s class=eyebrow> is back", file, n.Data))
 			}
-			if n.Data == "p" && hasClass(n, "label") {
+			isLabel := n.Data == "p" && hasClass(n, "label")
+			if isLabel {
 				inLabel = true
+			} else if inLabel && n.Data != "a" {
+				bad = append(bad, fmt.Sprintf("%s: <%s> inside the label: only text and the DGRI link are allowed", file, n.Data))
 			}
-			if inLabel && n.Data == "a" {
-				href := ""
+			if n.Data == "a" {
+				href, hasHref := "", false
 				for _, a := range n.Attr {
 					if a.Key == "href" {
-						href = a.Val
+						href, hasHref = a.Val, true
 					}
 				}
-				if href == dgriURL && text(n) == "DGRI" {
-					links++
+				if hasHref && !navScheme(href) {
+					bad = append(bad, fmt.Sprintf("%s: <a href> %q: only http, https, mailto and relative targets are allowed", file, href))
+				}
+				if inLabel {
+					if href == dgriURL && text(n) == "DGRI" {
+						links++
+					} else {
+						bad = append(bad, fmt.Sprintf("%s: label link %q (text %q) is not the DGRI link", file, href, text(n)))
+					}
 				}
 			}
 		}
@@ -82,6 +92,30 @@ func homeProblems(file string, doc *html.Node) []string {
 		bad = append(bad, fmt.Sprintf("%s: want exactly one label link to the DGRI page with text DGRI, found %d", file, links))
 	}
 	return bad
+}
+
+// navScheme reports whether an a[href] target is relative or uses http, https
+// or mailto: the scheme is read as a browser does (leading and trailing C0
+// controls and spaces stripped, tabs and newlines removed, case folded), so
+// "JaVa\tScript:" is a scheme, not a path. A network-path target (//host) is a
+// relative reference and passes here; Check judges it.
+func navScheme(href string) bool {
+	u := strings.Map(func(r rune) rune {
+		if r == '\t' || r == '\n' || r == '\r' {
+			return -1
+		}
+		return r
+	}, href)
+	u = strings.ToLower(strings.TrimFunc(u, func(r rune) bool { return r <= 0x20 }))
+	m := scheme.FindString(u)
+	if m == "" {
+		return true
+	}
+	switch m {
+	case "http:", "https:", "mailto:":
+		return true
+	}
+	return false
 }
 
 func hasClass(n *html.Node, class string) bool {
