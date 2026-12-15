@@ -88,6 +88,8 @@ func TestRefusesOffSite(t *testing.T) {
 		"meta content url":          `<meta property=og:image content=https://example.org/a.png>`,
 		"form action":               `<form action=https://example.org/post></form>`,
 		"button formaction":         `<form><button formaction="//example.org/">x</button></form>`,
+		"a other attribute":         `<a href=/x download="https://example.org/f">x</a>`,
+		"canonical other attribute": `<link rel=canonical href=/x data-u="//example.org/">`,
 		"a ping":                    `<a href=/x ping="/ok https://example.org/p">x</a>`,
 		"area href":                 `<map name=m><area href=https://example.org/></map>`,
 		"link manifest":             `<link rel=manifest href=https://example.org/m.webmanifest>`,
