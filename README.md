@@ -43,12 +43,17 @@ set by `params.domain`. The visible title is `title` (fr) and
   host is refused (after stripping C0 controls and spaces, tabs and newlines),
   except navigation: `a[href]` and `link[href]` whose rel is only `canonical`
   and/or `alternate` (and `xmlns` declarations). Also refused: `<base>`,
-  `srcdoc`, `meta refresh` unless it redirects to a path of this site (Hugo's
-  `/fr/` alias, `layouts/alias.html`), and `data:` anywhere but `img`,
-  `source` and SVG `image`. `srcset`, `imagesrcset` and `ping` are split into
-  their URLs. `.css` files, `<style>` and `style=""` are scanned for `url()`,
-  `src()` and every quoted string, after removing comments and decoding CSS
-  escapes (`data:` allowed there); every string of a `.webmanifest` is checked.
+  `srcdoc`, `<script>` (the CSP forbids scripts), `meta refresh` unless the URL
+  the HTML Standard's "shared declarative refresh steps" yield is a path of
+  this site (Hugo's `/fr/` alias, `layouts/alias.html`), and `data:` anywhere
+  but `img`, `source` and SVG `image`. `<noscript>` content is scanned.
+  `srcset`, `imagesrcset` and `ping` are split into their URLs. `.css` files,
+  `<style>`, `style=""` and any attribute holding `url()` (SVG `fill`,
+  `filter`, `mask`...) are tokenized as CSS Syntax Level 3 section 4 does
+  (escapes consumed inside the tokens) and every string and url token
+  (`url()`, `src()`, `image-set()`, `@import`) is judged, a malformed `url()`
+  being refused (`data:` allowed there); every string of a `.webmanifest` is
+  checked.
   Run it by hand with `cd tools/sitecheck && go run . <built-dir>`. The Go tools
   need Go 1.26 (pinned in the workflow with `actions/setup-go`).
 

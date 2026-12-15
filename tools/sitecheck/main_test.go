@@ -109,6 +109,41 @@ func TestRefusesOffSite(t *testing.T) {
 		"css src()":                 `<style>p{background:src("https://example.org/a.png")}</style>`,
 		"css in style attr escaped": `<p style="background:\75rl(//example.org/a.png)">x</p>`,
 		"css control before url":    "<style>p{background:url(\x01https://example.org/a.png)}</style>",
+
+		"refresh whitespace then url":    `<meta http-equiv=refresh content="0 https://example.org/;x">`,
+		"refresh whitespace only":        "<meta http-equiv=refresh content=\"0\t//example.org/\">",
+		"refresh newline only":           "<meta http-equiv=refresh content=\"0\n//example.org/\">",
+		"refresh url with spaces":        `<meta http-equiv=refresh content="0; url = 'https://example.org/'">`,
+		"refresh url with double quotes": `<meta http-equiv=refresh content='0;url="https://example.org/"'>`,
+		"refresh mismatched quotes":      `<meta http-equiv=refresh content="0;url='https://example.org/">`,
+		"refresh mismatched quotes 2":    `<meta http-equiv=refresh content='0;url="https://example.org/&apos;x"'>`,
+		"refresh leading zeros":          `<meta http-equiv=refresh content="000.5.5;https://example.org/">`,
+		"refresh leading dot":            `<meta http-equiv=refresh content=".5;https://example.org/">`,
+		"refresh comma":                  `<meta http-equiv=refresh content="0,https://example.org/">`,
+		"refresh url without equals":     `<meta http-equiv=refresh content="0;urlhttps://example.org/">`,
+		"refresh javascript":             `<meta http-equiv=refresh content="0;url=javascript:alert(1)">`,
+		"refresh no target":              `<meta http-equiv=refresh content="5">`,
+		"refresh bad delay":              `<meta http-equiv=refresh content="x;/ok">`,
+		"refresh no content":             `<meta http-equiv=refresh>`,
+
+		"css escaped quote hides import":    `<style>p{content:"\""}@import "https://example.org/a.css";</style>`,
+		"css escaped quote hides image-set": `<style>p{content:"\""}p{background:image-set("https://example.org/a.png" 1x)}</style>`,
+		"css escaped apostrophe":            `<style>p{content:'\''}@import "https://example.org/a.css";</style>`,
+		"css escaped backslash":             `<style>p{content:"\\"}@import "https://example.org/a.css";</style>`,
+		"css escaped newline in string":     "<style>p{content:\"a\\\nb\"}@import \"https://example.org/a.css\";</style>",
+		"css comment inside url":            `<style>p{background:url(/**/"https://example.org/a.png")}</style>`,
+		"css comment before string":         `<style>p{background:url(/* x */'https://example.org/a.png')}</style>`,
+		"css malformed url":                 `<style>p{background:url(a b)}</style>`,
+		"css in style attr hides":           `<p style='content:"\"";background:image-set("https://example.org/a.png" 1x)'>x</p>`,
+
+		"svg fill url":      `<svg><rect fill="url(https://example.org/p#a)"></rect></svg>`,
+		"svg filter url":    `<svg><rect filter="url('//example.org/f.svg#a')"></rect></svg>`,
+		"svg clip-path url": `<svg><rect clip-path="url(&quot;https://example.org/c.svg#a&quot;)"></rect></svg>`,
+		"svg mask url":      `<svg><rect mask="url(https://example.org/m.svg#a)"></rect></svg>`,
+		"svg marker url":    `<svg><path marker-end="url(https://example.org/m.svg#a)"></path></svg>`,
+		"noscript img":      `<noscript><img src=https://example.org/a.png></noscript>`,
+		"noscript link":     `<noscript><link rel=stylesheet href=https://example.org/a.css></noscript>`,
+		"inline script":     `<script>1</script>`,
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -312,15 +347,102 @@ func TestOffSite(t *testing.T) {
 	}
 }
 
-func TestCSSUnescape(t *testing.T) {
-	for in, want := range map[string]string{
-		`\75rl`: "url", `\75 rl`: "url", `u\72l`: "url", `\000075rl`: "url",
-		"\\75\r\nrl": "url", `a\"b`: `a"b`, "a\\\nb": "ab", `\0`: "\uFFFD",
-		`\110000`: "\uFFFD", `\d800`: "\uFFFD", `trail\`: `trail\`, "": "",
-		`\e9`: "é", `é\e9 `: "éé",
+// The token stream of CSS Syntax Level 3 section 4: escapes are consumed
+// inside the tokens, so they cannot shift the pairing of quotes.
+func TestCSSValues(t *testing.T) {
+	type res struct {
+		vals      string
+		malformed bool
+	}
+	for in, want := range map[string]res{
+		`a{b:url(x)}`:                         {"x", false},
+		`a{b:\75rl(x)}`:                       {"x", false},
+		`a{b:u\72l( x )}`:                     {"x", false},
+		`a{b:\000075rl(\68 ttps://h/)}`:       {"https://h/", false},
+		`a{b:url("p\"q")}`:                    {`p"q`, false},
+		`a{b:url('p\'q')}`:                    {`p'q`, false},
+		`a{c:"\""}@import "https://h/"`:       {`"|https://h/`, false},
+		`a{c:'\''}@import "https://h/"`:       {`'|https://h/`, false},
+		`a{c:"\\"}@import "https://h/"`:       {`\|https://h/`, false},
+		"a{c:\"x\\\ny\"}@import 'https://h/'": {"xy|https://h/", false},
+		"a{c:\"x\r\n}":                        {"x", false}, // a bad string ends at the newline
+		`a{b:url(/**/"https://h/")}`:          {"", true},
+		`a{b:url( /**/https://h/)}`:           {"/**/https://h/", false},
+		`/* url("https://h/") */a{}`:          {"", false},
+		`a{b:/*"*/url(x)}`:                    {"x", false},
+		`a{b:image-set("https://h/" 1x)}`:     {"https://h/", false},
+		`a{b:url(a"b)}`:                       {"", true},
+		`a{b:url(a(b)}`:                       {"", true},
+		`a{b:url(a b)}`:                       {"", true},
+		"a{b:url(a\x01b)}":                    {"", true},
+		`a{b:url(\` + "\n" + `)}`:             {"", true},
+		"a{b:url(x \n ":                       {"x", false},
+		`a{b:url(x`:                           {"x", false},
+		`a{b:\0 rl(x)}`:                       {"", false},
+		`a{b:src(x)}`:                         {"x", false},
+		`a{b:url("x"}`:                        {"x", false},
+		`a{b:"unterminated`:                   {"unterminated", false},
+		`a{b:"x\`:                             {"x", false},
+		`a{b:"x\e9 y"}`:                       {"xéy", false},
+		`a{b:"\110000"}`:                      {"\uFFFD", false},
+		`/* unterminated url(x)`:              {"", false},
+		`a{b:url(/**/x)}`:                     {"/**/x", false},
+		`a{b:url(\"x)}`:                       {`"x`, false},
+		`a{b:url(x\)y)}`:                      {"x)y", false},
+		`a{b:url(a"b\)c)d)}`:                  {"", true},
+		"a{b:url(\x00)}":                      {"\uFFFD", false},
+		"a{b:url(\f\"https://h/\")}":          {"https://h/", false},
 	} {
-		if got := cssUnescape(in); got != want {
-			t.Errorf("cssUnescape(%q) = %q, want %q", in, got, want)
+		vals, malformed := cssValues(in)
+		if got := strings.Join(vals, "|"); got != want.vals || malformed != want.malformed {
+			t.Errorf("cssValues(%q) = %q, %v; want %q, %v", in, got, malformed, want.vals, want.malformed)
+		}
+	}
+}
+
+// The delay and separator rules of the HTML Standard's shared declarative
+// refresh steps decide which URL a browser follows.
+func TestRefreshTarget(t *testing.T) {
+	for in, want := range map[string]string{
+		"0; url=/":                  "/",
+		"0;url='/en/'":              "/en/",
+		"0 https://example.org/;x":  "https://example.org/;x",
+		"0 https://example.org/":    "https://example.org/",
+		"0\t//example.org/":         "//example.org/",
+		"0\n//example.org/":         "//example.org/",
+		"0;\n //example.org/":       "//example.org/",
+		"0 , //example.org/":        "//example.org/",
+		"0; url = \"https://h/\"":   "https://h/",
+		"0; URL\t=\t'https://h/'":   "https://h/",
+		`0;url='https://h/`:         "https://h/",
+		`0;url="https://h/'x"`:      "https://h/'x",
+		`0;url='https://h/"x'`:      "https://h/\"x",
+		`0;url='https://h/'x'`:      "https://h/",
+		"000.5.5;https://h/":        "https://h/",
+		".5;https://h/":             "https://h/",
+		"  7.;https://h/":           "https://h/",
+		"0;urlhttps://h/":           "urlhttps://h/",
+		"0;ur https://h/":           "ur https://h/",
+		"0;u https://h/":            "u https://h/",
+		"0;url https://h/":          "url https://h/",
+		"0;url=\"\"":                "",
+		"0;":                        "",
+		"":                          "",
+		";https://h/":               "",
+		" ,//h/":                    "",
+		"5":                         "",
+		"x;https://h/":              "",
+		"0x https://h/":             "",
+		". https://h/":              "https://h/",
+		"0;;https://h/":             ";https://h/",
+		"0 ; url=/a":                "/a",
+		"0;url=javascript:alert(1)": "javascript:alert(1)",
+		"0;/relative":               "/relative",
+		"0;url=https://h/a;url=/b":  "https://h/a;url=/b",
+	} {
+		got, ok := refreshTarget(in)
+		if got != want || ok != (want != "") {
+			t.Errorf("refreshTarget(%q) = %q, %v; want %q", in, got, ok, want)
 		}
 	}
 }

@@ -73,8 +73,7 @@ jobs:
               test "$got" -eq "$n" || { echo "$d/$p has $got tile icons, want $n"; exit 1; }
             done
           done
-          # No script: the Caddy CSP forbids it.
-          if grep -q '<script' "$RUNNER_TEMP/prod/index.html"; then echo "a script in the page"; exit 1; fi
+          # (No script: sitecheck, below, refuses a <script> in every page.)
 
       - name: Check that nothing loads off-site
         working-directory: tools/sitecheck
