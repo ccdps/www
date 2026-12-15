@@ -26,6 +26,16 @@ set by `params.domain`. The visible title is `title` (fr) and
   `login.mesocentre.plateau-de-saclay.net` points to. Their URLs must stay
   stable: federations cache the metadata.
 
+- The three service tiles carry a [Lucide](https://lucide.dev) icon (ISC licence,
+  `assets/icons/LICENSE`): `key-round` (sign-in), `users` (collaborative
+  editing), `git-branch` (forge). The SVG files are copied byte for byte from
+  **lucide-static 1.75.0** (the release go-authn/bridge also pins; npm sha512
+  `vtAnJzxo…LqKRw==`), by `tools/lucide-sync`, which refuses a tarball with any
+  other digest: `cd tools/lucide-sync && go run . ../../assets/icons`. They are
+  inlined by `layouts/partials/icon.html` (`aria-hidden`, `stroke="currentColor"`,
+  so they follow the tile colour in both colour schemes): no request, no script.
+  To add or change an icon, edit `Icons` in `tools/lucide-sync/main.go` and re-run.
+
 ## Build
 
     hugo --minify --gc                        # production, into public/

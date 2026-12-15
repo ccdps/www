@@ -30,6 +30,10 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP/hugo" hugo
           echo "$RUNNER_TEMP/hugo" >> "$GITHUB_PATH"
 
+      - name: Test the icon tool and the vendored icons
+        working-directory: tools/lucide-sync
+        run: go test ./...
+
       - name: Build production
         run: hugo --minify --gc --destination "$RUNNER_TEMP/prod"
 
@@ -51,5 +55,15 @@ jobs:
           grep -q 'https://sources.mesocentre.plateau-de-saclay.net/' "$RUNNER_TEMP/prod/index.html"
           # (not `! grep`: set -e ignores a negated command's failure)
           if grep -q 'sources\.' "$RUNNER_TEMP/staging/index.html"; then echo "staging links a forge"; exit 1; fi
+          # Each tile has its inline, decorative Lucide icon: three in production, two in staging.
+          for want in prod:3 staging:2; do
+            d="${want%%:*}"; n="${want##*:}"
+            for p in index.html en/index.html; do
+              got=$(grep -o '<strong><svg aria-hidden="true" focusable="false" class="lucide ' "$RUNNER_TEMP/$d/$p" | wc -l)
+              test "$got" -eq "$n" || { echo "$d/$p has $got tile icons, want $n"; exit 1; }
+            done
+          done
+          # No external fetch: the icons are inline, nothing points off-site.
+          if grep -Eq '<(img|link|use)[^>]* (src|href)=(https?:)?//' "$RUNNER_TEMP/prod/index.html"; then echo "an external resource in the page"; exit 1; fi
           # No script: the Caddy CSP forbids it.
           if grep -q '<script' "$RUNNER_TEMP/prod/index.html"; then echo "a script in the page"; exit 1; fi
