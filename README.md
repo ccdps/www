@@ -37,11 +37,19 @@ set by `params.domain`. The visible title is `title` (fr) and
   To add or change an icon, edit `Icons` in `tools/lucide-sync/main.go` and re-run
   (the output directory argument is required; downloads over 64 MiB or entries
   over 1 MiB are refused, not truncated).
-- CI parses the built site with `tools/sitecheck` (golang.org/x/net/html) and
-  fails if any page or CSS file loads a resource off-site: `src`, `srcset`,
-  `poster`, `object data`, loading `<link href>`, and `url()`/`@import` in
-  `<style>`, `style=""` and `.css` files (`a href` navigation is allowed). Run
-  it by hand with `cd tools/sitecheck && go run . <built-dir>`. The Go tools
+- CI parses the built site with `tools/sitecheck` (golang.org/x/net/html), an
+  allowlist: in every `.html`/`.htm`/`.svg` file, EVERY attribute of EVERY
+  element (any namespace, `xlink:href` included) that names a scheme or a `//`
+  host is refused (after stripping C0 controls and spaces, tabs and newlines),
+  except navigation: `a[href]` and `link[href]` whose rel is only `canonical`
+  and/or `alternate` (and `xmlns` declarations). Also refused: `<base>`,
+  `srcdoc`, `meta refresh` unless it redirects to a path of this site (Hugo's
+  `/fr/` alias, `layouts/alias.html`), and `data:` anywhere but `img`,
+  `source` and SVG `image`. `srcset`, `imagesrcset` and `ping` are split into
+  their URLs. `.css` files, `<style>` and `style=""` are scanned for `url()`,
+  `src()` and every quoted string, after removing comments and decoding CSS
+  escapes (`data:` allowed there); every string of a `.webmanifest` is checked.
+  Run it by hand with `cd tools/sitecheck && go run . <built-dir>`. The Go tools
   need Go 1.26 (pinned in the workflow with `actions/setup-go`).
 
 ## Build

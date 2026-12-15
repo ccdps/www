@@ -1,0 +1,10 @@
+{{- /* Hugo's alias page (the default language is served at the root, so /fr/ redirects to /), with the redirect target RELATIVE: tools/sitecheck refuses a meta refresh that names a host. */ -}}
+<!DOCTYPE html>
+<html lang="{{ site.Language.LanguageCode }}">
+<head>
+<title>{{ .Permalink }}</title>
+<link rel="canonical" href="{{ .Permalink }}">
+<meta charset="utf-8">
+<meta http-equiv="refresh" content="0; url={{ .Page.RelPermalink }}">
+</head>
+</html>

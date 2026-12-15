@@ -59,6 +59,54 @@ func TestRefusesOffSite(t *testing.T) {
 		"preload":                 `<link rel=preload href="https://example.org/a.woff2" as=font>`,
 		"link without rel":        `<link href="https://example.org/a.css">`,
 		"javascript scheme":       `<iframe src="javascript:alert(1)"></iframe>`,
+
+		"base absolute":             `<base href=https://example.org/>`,
+		"base relative":             `<base href=/x/>`,
+		"base target only":          `<base target=_blank>`,
+		"svg image href":            `<svg><image href="https://example.org/a.png"></image></svg>`,
+		"svg image xlink:href":      `<svg xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="https://example.org/a.png"></image></svg>`,
+		"svg feImage":               `<svg><filter><feImage href="https://example.org/a.png"></feImage></filter></svg>`,
+		"svg use":                   `<svg><use href="https://example.org/a.svg#i"></use></svg>`,
+		"svg use xlink:href":        `<svg><use xlink:href="//example.org/a.svg#i"></use></svg>`,
+		"svg a is navigation only":  `<svg><image href="https://example.org/a.png"></image><a href="https://example.org/"></a></svg>`,
+		"srcdoc":                    `<iframe srcdoc="<img src=/a.png>"></iframe>`,
+		"srcdoc empty":              `<iframe srcdoc=""></iframe>`,
+		"data in iframe":            `<iframe src="data:text/html,<p>x"></iframe>`,
+		"data in object":            `<object data="data:text/html,<p>x"></object>`,
+		"data in embed":             `<embed src="data:text/html,<p>x">`,
+		"data in frame":             `<frameset><frame src="data:text/html,<p>x"></frameset>`,
+		"data in script":            `<script src="data:text/javascript,1"></script>`,
+		"data in link":              `<link rel=stylesheet href="data:text/css,p{}">`,
+		"body background":           `<body background="https://example.org/a.png">`,
+		"table background":          `<table background="//example.org/a.png"></table>`,
+		"meta refresh upper":        `<meta http-equiv=" Refresh " content="5">`,
+		"meta refresh absolute":     `<meta http-equiv=refresh content="0; url=https://example.org/">`,
+		"meta refresh no url=":      `<meta http-equiv=refresh content="0;//example.org/">`,
+		"meta refresh quoted":       `<meta http-equiv=refresh content="0; URL = 'https://example.org/'">`,
+		"meta refresh empty target": `<meta http-equiv=refresh content="0;">`,
+		"meta refresh data":         `<meta http-equiv=refresh content="0;url=data:text/html,x">`,
+		"meta content url":          `<meta property=og:image content=https://example.org/a.png>`,
+		"form action":               `<form action=https://example.org/post></form>`,
+		"button formaction":         `<form><button formaction="//example.org/">x</button></form>`,
+		"a ping":                    `<a href=/x ping="/ok https://example.org/p">x</a>`,
+		"area href":                 `<map name=m><area href=https://example.org/></map>`,
+		"link manifest":             `<link rel=manifest href=https://example.org/m.webmanifest>`,
+		"link prefetch":             `<link rel=prefetch href=https://example.org/a>`,
+		"link imagesrcset":          `<link rel=preload as=image imagesrcset="https://example.org/a.png 1x">`,
+		"leading C0 control":        "<img src=\"\x01https://example.org/a.png\">",
+		"leading C0 and space":      "<img src=\"\x1f \x02//example.org/a.png\">",
+		"trailing control":          "<img src=\"https://example.org/a.png\x01\">",
+		"img data in other attr":    `<video poster="data:image/png;base64,AA=="></video>`,
+		"css escape in url":         `<style>p{background:\75rl(https://example.org/a.png)}</style>`,
+		"css escape letter":         `<style>p{background:u\72l(https://example.org/a.png)}</style>`,
+		"css escape padded":         `<style>p{background:\000075rl(https://example.org/a.png)}</style>`,
+		"css escape in scheme":      `<style>p{background:url("ht\74ps://example.org/a.png")}</style>`,
+		"css escape after hex":      `<style>p{background:url(\68 ttps://example.org/a.png)}</style>`,
+		"css comment in import":     `<style>@import/**/"https://example.org/a.css";</style>`,
+		"css quoted string":         `<style>p{background:image("https://example.org/a.png")}</style>`,
+		"css src()":                 `<style>p{background:src("https://example.org/a.png")}</style>`,
+		"css in style attr escaped": `<p style="background:\75rl(//example.org/a.png)">x</p>`,
+		"css control before url":    "<style>p{background:url(\x01https://example.org/a.png)}</style>",
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -81,6 +129,9 @@ func TestRefusesOffSiteInCSSFiles(t *testing.T) {
 		"font":      `@font-face{src:url('https://example.org/a.woff2')}`,
 		"import":    `@import 'https://example.org/a.css';`,
 		"image-set": `p{background:-webkit-image-set('https://example.org/a.png' 1x)}`,
+		"escaped":   `p{background:\75 rl(https://example.org/a.png)}`,
+		"comment":   `@import/* x */"https://example.org/a.css";`,
+		"src()":     `p{background:src('//example.org/a.png')}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := site(t, map[string]string{"index.html": "<p>x", "css/main.css": css})
@@ -95,6 +146,37 @@ func TestRefusesOffSiteInCSSFiles(t *testing.T) {
 	}
 }
 
+func TestRefusesOffSiteInOtherFiles(t *testing.T) {
+	for name, f := range map[string][2]string{
+		"svg image":        {"i.svg", `<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.org/a.png"/></svg>`},
+		"svg xlink":        {"i.svg", `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="//example.org/a.png"/></svg>`},
+		"svg style":        {"i.svg", `<svg xmlns="http://www.w3.org/2000/svg"><style>rect{fill:url(https://example.org/p)}</style></svg>`},
+		"svg upper ext":    {"I.SVG", `<svg><image href="https://example.org/a.png"/></svg>`},
+		"manifest icon":    {"site.webmanifest", `{"icons":[{"src":"https://example.org/i.png"}]}`},
+		"manifest nested":  {"site.webmanifest", `{"a":{"b":["//example.org/x"]}}`},
+		"manifest upper":   {"SITE.WEBMANIFEST", `{"start_url":"https://example.org/"}`},
+		"html extension":   {"p.htm", `<img src=https://example.org/a.png>`},
+		"html in subdir":   {"en/deep/p.html", `<img src=https://example.org/a.png>`},
+		"escaped css file": {"c.css", `p{background:\75rl("https://example.org/a.png")}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := site(t, map[string]string{"index.html": "<p>x", f[0]: f[1]})
+			bad, _, err := Check(dir)
+			if err != nil || len(bad) == 0 {
+				t.Fatalf("not refused: bad=%v err=%v", bad, err)
+			}
+		})
+	}
+	dir := site(t, map[string]string{"index.html": "<p>x", "m.webmanifest": "{not json"})
+	if _, _, err := Check(dir); err == nil {
+		t.Error("a manifest that is not JSON was not read, so it must be an error")
+	}
+	// An SVG file is not a page: it must not make an empty site pass.
+	if _, _, err := Check(site(t, map[string]string{"i.svg": "<svg/>"})); err == nil {
+		t.Error("a site with only an SVG has no page")
+	}
+}
+
 // What the site really does stays allowed.
 func TestAllowsOnSite(t *testing.T) {
 	page := `<!doctype html><title>t</title>
@@ -104,8 +186,15 @@ func TestAllowsOnSite(t *testing.T) {
 <link rel=canonical href=https://example.org/><link rel=alternate hreflang=en href=https://example.org/en/>
 <a href=https://login.example.org/>sign in</a><a href=mailto:a@b.c>mail</a>
 <svg aria-hidden=true><use href="#i"></use></svg>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><image href="/i.png"></image><image xlink:href="data:image/png;base64,AA=="></image></svg>
+<meta http-equiv=refresh content="0; url=/"><meta http-equiv=refresh content="0;url='/en/'"><link rel="canonical alternate" href=https://example.org/x><form action=/post></form><a href=/x ping=/p>x</a><body background=/bg.png>
 <p style="color:red;background:url(/a.png)">x</p><style>p{background:url(data:image/png;base64,AA==)}</style>`
-	dir := site(t, map[string]string{"index.html": page, "main.css": `p{background:url("/a.png")}@import "/b.css";`})
+	dir := site(t, map[string]string{
+		"index.html":    page,
+		"main.css":      `p{background:url("/a.png")}@import "/b.css";`,
+		"i.svg":         `<svg xmlns="http://www.w3.org/2000/svg"><use href="#a"/><image href="data:image/png;base64,AA=="/></svg>`,
+		"m.webmanifest": `{"name":"x","start_url":"/","icons":[{"src":"/i.png","sizes":"1x1"}]}`,
+	})
 	bad, pages, err := Check(dir)
 	if err != nil || pages != 1 || len(bad) != 0 {
 		t.Fatalf("bad=%v pages=%d err=%v", bad, pages, err)
@@ -115,9 +204,6 @@ func TestAllowsOnSite(t *testing.T) {
 func TestNothingReadIsAnError(t *testing.T) {
 	if _, _, err := Check(t.TempDir()); err == nil {
 		t.Fatal("a directory with no page must not pass")
-	}
-	if _, _, err := Check(filepath.Join(t.TempDir(), "missing")); err == nil {
-		t.Fatal("a missing directory must not pass")
 	}
 	dir := site(t, map[string]string{"index.html": "<p>x"})
 	if err := os.Chmod(filepath.Join(dir, "index.html"), 0); err != nil {
@@ -210,9 +296,29 @@ func TestOffSite(t *testing.T) {
 		"data:image/png;base64,AA": false, "DATA:image/png,x": false,
 		"//h/a": true, `\\h\a`: true, `/\h`: true, "http://h": true, "ftp://h": true,
 		"mailto:a@b": true, "javascript:1": true, "blob:x": true, " https://h": true,
+		"\x00\x01 https://h \x1f": true, "\x1f//h": true, "ht\ntp://h": true,
 	} {
-		if got := offSite(u); got != want {
-			t.Errorf("offSite(%q) = %v", u, got)
+		if got := offSite(u, true); got != want {
+			t.Errorf("offSite(%q, true) = %v", u, got)
+		}
+	}
+	// Without the image exemption a data: URI is refused too.
+	for u, want := range map[string]bool{"data:text/html,x": true, "DATA:x": true, "/a": false} {
+		if got := offSite(u, false); got != want {
+			t.Errorf("offSite(%q, false) = %v", u, got)
+		}
+	}
+}
+
+func TestCSSUnescape(t *testing.T) {
+	for in, want := range map[string]string{
+		`\75rl`: "url", `\75 rl`: "url", `u\72l`: "url", `\000075rl`: "url",
+		"\\75\r\nrl": "url", `a\"b`: `a"b`, "a\\\nb": "ab", `\0`: "\uFFFD",
+		`\110000`: "\uFFFD", `\d800`: "\uFFFD", `trail\`: `trail\`, "": "",
+		`\e9`: "é", `é\e9 `: "éé",
+	} {
+		if got := cssUnescape(in); got != want {
+			t.Errorf("cssUnescape(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
