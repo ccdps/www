@@ -43,20 +43,26 @@ set by `params.domain`. The visible title is `title` (fr) and
   host is refused (after stripping C0 controls and spaces, tabs and newlines),
   except navigation: `a[href]` and `link[href]` whose rel is only `canonical`
   and/or `alternate` (and `xmlns` declarations). Also refused: `<base>`,
-  `srcdoc`, `<script>` (the CSP forbids scripts), `meta refresh` unless the URL
+  `srcdoc`, `<script>` (the server's policy forbids scripts, see Deploy), `meta refresh` unless the URL
   the HTML Standard's "shared declarative refresh steps" yield is a path of
   this site (Hugo's `/fr/` alias, `layouts/alias.html`), and `data:` anywhere
   but `img`, `source` and SVG `image`. `<noscript>` content is scanned.
   `srcset`, `imagesrcset` and `ping` are split into their URLs. `.css` files,
-  `<style>`, `style=""` and any attribute holding `url()` (SVG `fill`,
+  `<style>`, `style=""` and EVERY other attribute value (SVG `fill`,
   `filter`, `mask`...) are tokenized as CSS Syntax Level 3 section 4 does
-  (escapes consumed inside the tokens) and every string and url token
-  (`url()`, `src()`, `image-set()`, `@import`) is judged, a malformed `url()`
-  being refused (`data:` allowed there); every string of a `.webmanifest` is
-  checked.
+  (escapes consumed inside the tokens, so `u\72l(` is `url(`) and every string
+  and url token (`url()`, `src()`, `image-set()`, `@import`) is judged, a
+  malformed `url()` being refused (`data:` allowed there); every string of a
+  `.webmanifest` is checked.
   `go run . home <built-dir>` checks the fr and en home pages: no `eyebrow`
-  element, and the label links only the acronym "DGRI" to its ministry page
-  (the `label` param is Markdown, like `credit`).
+  element; the label holds text and exactly one link, the acronym "DGRI" to
+  its ministry page, and no other element; every `a[href]` is http, https,
+  mailto or relative. The `label` and `credit` params are Markdown, rendered by
+  goldmark with its safe defaults (raw HTML omitted, `javascript:` targets
+  emptied; `renderer.unsafe` must never be set), pinned by a test that builds
+  a fixture with Hugo.
+  `go run . csp <built-dir>` checks the built pages against the server's
+  Content-Security-Policy (see Deploy).
   Run it by hand with `cd tools/sitecheck && go run . <built-dir>`. The Go tools
   need Go 1.26 (pinned in the workflow with `actions/setup-go`).
 
@@ -68,6 +74,22 @@ set by `params.domain`. The visible title is `title` (fr) and
 ## Deploy
 
 The page is served by Caddy from `/var/www/ccdps` (root:root, 0755). The Caddy
-site block, with its strict CSP and HSTS, and the staging provisioning live in
-the deployment repository, not here. Production: build, copy `public/` to
+site block and the staging provisioning live in the deployment repository, not
+here. This repository sets no headers and carries no `<meta http-equiv>` policy.
+The server sends (read from the production site's response headers):
+
+    content-security-policy: default-src 'self'; img-src 'self'; style-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+    strict-transport-security: max-age=31536000
+    x-content-type-options: nosniff
+    referrer-policy: no-referrer
+    permissions-policy: camera=(), microphone=(), geolocation=()
+
+Pages must stay compatible with that policy: no `<script>`, no inline handler,
+no `<style>` element or `style=""` attribute (`style-src 'self'` has no
+`'unsafe-inline'`, so the browser drops them), no `data:` URL (`img-src` and
+`default-src` are `'self'`), no frame, `<object>`, `<base>` or `<form>`; styles
+come from the fingerprinted `/css/*.css`, images from this origin. `sitecheck
+csp` enforces that in CI. Navigation links (`a[href]`) are not fetches, so they
+may point off-site. If the policy changes on the server, change `servedCSP` in
+`tools/sitecheck/csp.go` and this section together. Production: build, copy `public/` to
 `/var/www/ccdps` keeping a `.previous`, `caddy validate`, `systemctl reload caddy`.
