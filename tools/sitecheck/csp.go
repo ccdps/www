@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -87,7 +88,7 @@ func cspCSS(file, css string) []string {
 	return bad
 }
 
-func cspHTML(file string, src *bytes.Reader) ([]string, error) {
+func cspHTML(file string, src io.Reader) ([]string, error) {
 	doc, err := html.ParseWithOptions(src, html.ParseOptionEnableScripting(false))
 	if err != nil {
 		return nil, err

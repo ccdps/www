@@ -1,7 +1,11 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -60,11 +64,56 @@ func TestCheckCSPCSSFiles(t *testing.T) {
 }
 
 func TestCheckCSPErrors(t *testing.T) {
+	// A guard that is missing must show as a failed assertion, not a crash.
+	defer func() {
+		if r := recover(); r != nil {
+			t.Errorf("crashed instead of returning an error: %v", r)
+		}
+	}()
 	if got := runCSP(t.TempDir()); got != 2 {
 		t.Fatalf("empty dir: exit %d", got)
 	}
-	if _, _, err := CheckCSP(t.TempDir() + "/missing"); err == nil {
-		t.Fatal("missing dir was not an error")
+	if _, _, err := CheckCSP(filepath.Join(t.TempDir(), "missing")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("missing dir: %v", err)
+	}
+	if _, err := cspHTML("x.html", failingReader{}); err == nil {
+		t.Fatal("a read error was not reported")
+	}
+	// A symlink named like a page, to a directory: opened as a file, it fails.
+	dir := site(t, map[string]string{"index.html": cleanPage})
+	if err := os.Symlink(t.TempDir(), filepath.Join(dir, "link.html")); err != nil {
+		t.Skip("no symlinks:", err)
+	}
+	if _, _, err := CheckCSP(dir); err == nil {
+		t.Fatal("an unreadable page was not an error")
+	}
+}
+
+// Directories named like pages are walked into, and only .html, .htm and .css
+// are read.
+func TestCheckCSPWhatIsRead(t *testing.T) {
+	const bad = `<script>1</script>`
+	clean := site(t, map[string]string{
+		"index.html":       cleanPage,
+		"d.html/inner.htm": cleanPage,
+		"d.css/x.html":     cleanPage,
+		"notes.txt":        bad,
+		"app.js":           bad,
+		"data.json":        `url(data:x)`,
+	})
+	if b, pages, err := CheckCSP(clean); err != nil || len(b) != 0 || pages != 3 {
+		t.Fatalf("bad=%v pages=%d err=%v", b, pages, err)
+	}
+	for _, name := range []string{"x.html", "x.htm"} {
+		if b, _, err := CheckCSP(site(t, map[string]string{name: bad})); err != nil || len(b) != 1 {
+			t.Errorf("%s: bad=%v err=%v", name, b, err)
+		}
+	}
+	// Tabs and newlines inside a scheme are dropped by the URL parser.
+	for _, v := range []string{"da&#9;ta:image/png;base64,AA==", "d&#10;ata:x", "da&#13;ta:x", "&#1; data:x"} {
+		if b, _, _ := CheckCSP(site(t, map[string]string{"index.html": `<img src="` + v + `">`})); len(b) == 0 {
+			t.Errorf("%q not refused", v)
+		}
 	}
 }
 
