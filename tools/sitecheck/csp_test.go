@@ -41,6 +41,10 @@ func TestCheckCSPRefuses(t *testing.T) {
 		"form":             `<form action=/x></form>`,
 		"base":             `<base href=/>`,
 		"srcdoc":           `<div srcdoc=x></div>`,
+		"js entity tab":    `<a href="java&#9;script:alert(1)">x</a>`,
+		"js leading ctrl":  `<a href="&#1;javascript:alert(1)">x</a>`,
+		"js newline":       "<a href=\"java\nscript:alert(1)\">x</a>",
+		"js upper":         `<a href=" JavaScript:alert(1)">x</a>`,
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -60,6 +64,18 @@ func TestCheckCSPCSSFiles(t *testing.T) {
 	dir := site(t, map[string]string{"index.html": cleanPage, "a.css": `@font-face{src:url(data:font/woff2;base64,AA==)}`})
 	if bad, _, _ := CheckCSP(dir); len(bad) != 1 || !strings.Contains(bad[0], "a.css") {
 		t.Fatalf("got %v", bad)
+	}
+}
+
+func TestCheckCSPSVGFiles(t *testing.T) {
+	dir := site(t, map[string]string{"index.html": cleanPage, "favicon.svg": `<svg xmlns="http://www.w3.org/2000/svg"><style>a{}</style></svg>`})
+	bad, pages, _ := CheckCSP(dir)
+	if len(bad) != 1 || !strings.Contains(bad[0], "favicon.svg") || pages != 1 {
+		t.Fatalf("bad=%v pages=%d", bad, pages)
+	}
+	dir = site(t, map[string]string{"index.html": cleanPage, "favicon.svg": `<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>`})
+	if bad, _, _ := CheckCSP(dir); len(bad) != 0 {
+		t.Fatalf("clean svg refused: %v", bad)
 	}
 }
 

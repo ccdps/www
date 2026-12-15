@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -73,11 +74,30 @@ credit = "<style>p{}</style><iframe src=https://example.org/></iframe> [z](JaVaS
 
 // The repository's configuration must not switch goldmark to unsafe rendering.
 func TestSiteConfigKeepsGoldmarkSafe(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "..", "config", "_default", "hugo.toml"))
+	root := filepath.Join("..", "..", "config")
+	seen := 0
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, werr error) error {
+		if werr != nil {
+			return werr
+		}
+		if d.IsDir() || strings.ToLower(filepath.Ext(p)) != ".toml" {
+			return nil
+		}
+		seen++
+		b, rerr := os.ReadFile(p)
+		if rerr != nil {
+			return rerr
+		}
+		s := strings.ToLower(string(b))
+		if strings.Contains(s, "unsafe") || strings.Contains(s, "goldmark") || strings.EqualFold(d.Name(), "markup.toml") {
+			t.Errorf("%s configures markup: raw HTML must stay off (renderer.unsafe)", p)
+		}
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s := strings.ToLower(string(b)); strings.Contains(s, "unsafe") || strings.Contains(s, "goldmark") {
-		t.Fatal("config/_default/hugo.toml configures goldmark: raw HTML must stay off (renderer.unsafe)")
+	if seen == 0 {
+		t.Fatal("no config/**/*.toml found")
 	}
 }

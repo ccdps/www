@@ -43,7 +43,7 @@ func CheckCSP(dir string) (bad []string, pages int, err error) {
 			return nil
 		}
 		ext := strings.ToLower(filepath.Ext(p))
-		if ext != ".html" && ext != ".htm" && ext != ".css" {
+		if ext != ".html" && ext != ".htm" && ext != ".css" && ext != ".svg" {
 			return nil
 		}
 		b, rerr := readBounded(p)
@@ -55,7 +55,9 @@ func CheckCSP(dir string) (bad []string, pages int, err error) {
 			bad = append(bad, cspCSS(rel, string(b))...)
 			return nil
 		}
-		pages++
+		if ext != ".svg" {
+			pages++
+		}
 		found, ferr := cspHTML(rel, bytes.NewReader(b))
 		bad = append(bad, found...)
 		return ferr
@@ -66,7 +68,14 @@ func CheckCSP(dir string) (bad []string, pages int, err error) {
 	return bad, pages, err
 }
 
-func isData(v string) bool {
+func isData(v string) bool { return hasScheme(v, "data:") }
+
+// isJS reports a javascript: URL the way a browser reads it.
+func isJS(v string) bool { return hasScheme(v, "javascript:") }
+
+// hasScheme drops tab, CR and LF anywhere and C0 controls and spaces at the
+// ends, as the URL parser does, then tests the scheme prefix.
+func hasScheme(v, prefix string) bool {
 	v = strings.Map(func(r rune) rune {
 		if r == '\t' || r == '\n' || r == '\r' {
 			return -1
@@ -74,7 +83,7 @@ func isData(v string) bool {
 		return r
 	}, v)
 	v = strings.ToLower(strings.TrimFunc(v, func(r rune) bool { return r <= 0x20 }))
-	return strings.HasPrefix(v, "data:")
+	return strings.HasPrefix(v, prefix)
 }
 
 func cspCSS(file, css string) []string {
@@ -126,7 +135,7 @@ func cspHTML(file string, src io.Reader) ([]string, error) {
 						}
 					}
 				default:
-					if isData(a.Val) || strings.HasPrefix(strings.ToLower(strings.TrimSpace(a.Val)), "javascript:") {
+					if isData(a.Val) || isJS(a.Val) {
 						bad = append(bad, fmt.Sprintf("%s: <%s %s> %q is forbidden by the policy", file, tag, key, a.Val))
 					}
 					bad = append(bad, cspCSS(file, a.Val)...)
