@@ -18,15 +18,14 @@
     <source srcset="/img/mark-inverse.svg" media="(prefers-color-scheme: dark)">
     <img src="/img/mark-colour.svg" width="72" height="72" alt="">
   </picture>
-  <p class="eyebrow">{{ site.Params.eyebrow }}</p>
   <h1>{{ site.Title }}</h1>
-  <p class="label">{{ site.Params.label }}</p>
+  <p class="label">{{ site.Params.label | markdownify }}</p>
   <p class="tagline">{{ site.Params.tagline }}</p>
   <ul class="cards" aria-label="{{ site.Params.servicesLabel }}">
-    <li><a href="https://login.{{ $d }}/"><strong>{{ site.Params.cLogin }}</strong><span>{{ site.Params.cLoginText }}</span></a></li>
-    <li><a href="https://collab.{{ $d }}/"><strong>{{ site.Params.cCollab }}</strong><span>{{ site.Params.cCollabText }}</span></a></li>
+    <li><a href="https://login.{{ $d }}/"><strong>{{ partial "icon.html" "key-round" }}{{ site.Params.cLogin }}</strong><span>{{ site.Params.cLoginText }}</span></a></li>
+    <li><a href="https://collab.{{ $d }}/"><strong>{{ partial "icon.html" "users" }}{{ site.Params.cCollab }}</strong><span>{{ site.Params.cCollabText }}</span></a></li>
     {{- if not (strings.HasPrefix $d "staging.") }}
-    <li><a href="https://sources.{{ $d }}/"><strong>{{ site.Params.cForge }}</strong><span>{{ site.Params.cForgeText }}</span></a></li>
+    <li><a href="https://sources.{{ $d }}/"><strong>{{ partial "icon.html" "git-branch" }}{{ site.Params.cForge }}</strong><span>{{ site.Params.cForgeText }}</span></a></li>
     {{- end }}
   </ul>
 </main>

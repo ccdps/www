@@ -17,9 +17,9 @@ disableKinds = ["taxonomy", "term", "rss", "sitemap", "robotstxt"]
     locale = "fr"
     weight = 1
     [languages.fr.params]
-      eyebrow = "CCDPS"
       pageTitle = "CCDPS — Centre de Calcul et de Données du Plateau de Saclay"
-      label = "Labellisé par la DGRI"
+      # Markdown: only the acronym links.
+      label = "Labellisé par la [DGRI](https://www.enseignementsup-recherche.gouv.fr/fr/direction-generale-de-la-recherche-et-de-l-innovation-dgri-83753)"
       tagline = "Services numériques du CCDPS : connexion, collaboration et forge de développement."
       # Image credit (Markdown): IGN orthophoto from Géoportail, Licence Ouverte.
       credit = "Vue aérienne du Plateau de Saclay — © [IGN, Géoportail](https://www.geoportail.gouv.fr/) ([Licence Ouverte Etalab 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/))"
@@ -36,9 +36,8 @@ disableKinds = ["taxonomy", "term", "rss", "sitemap", "robotstxt"]
     title = "Plateau de Saclay Computing and Data Centre (CCDPS)"
     weight = 2
     [languages.en.params]
-      eyebrow = "CCDPS"
       pageTitle = "Plateau de Saclay Computing and Data Centre (CCDPS)"
-      label = "Accredited by the DGRI (French Ministry of Higher Education and Research, Directorate-General for Research and Innovation)"
+      label = "Accredited by the [DGRI](https://www.enseignementsup-recherche.gouv.fr/fr/direction-generale-de-la-recherche-et-de-l-innovation-dgri-83753) (French Ministry of Higher Education and Research, Directorate-General for Research and Innovation)"
       tagline = "CCDPS digital services: sign-in, collaboration and a development forge."
       credit = "Aerial view of the Plateau de Saclay — © [IGN, Géoportail](https://www.geoportail.gouv.fr/) ([Etalab Open Licence 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/))"
       servicesLabel = "Services"

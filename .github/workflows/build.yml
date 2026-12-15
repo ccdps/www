@@ -30,6 +30,20 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP/hugo" hugo
           echo "$RUNNER_TEMP/hugo" >> "$GITHUB_PATH"
 
+      # Pinned: sitecheck's go.mod requires Go 1.26 (golang.org/x/net).
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.0"
+          cache: false
+
+      - name: Test the icon tool and the vendored icons
+        working-directory: tools/lucide-sync
+        run: go test ./...
+
+      - name: Test the off-site checker
+        working-directory: tools/sitecheck
+        run: go test ./...
+
       - name: Build production
         run: hugo --minify --gc --destination "$RUNNER_TEMP/prod"
 
@@ -51,5 +65,22 @@ jobs:
           grep -q 'https://sources.mesocentre.plateau-de-saclay.net/' "$RUNNER_TEMP/prod/index.html"
           # (not `! grep`: set -e ignores a negated command's failure)
           if grep -q 'sources\.' "$RUNNER_TEMP/staging/index.html"; then echo "staging links a forge"; exit 1; fi
-          # No script: the Caddy CSP forbids it.
-          if grep -q '<script' "$RUNNER_TEMP/prod/index.html"; then echo "a script in the page"; exit 1; fi
+          # Each tile has its inline, decorative Lucide icon: three in production, two in staging.
+          for want in prod:3 staging:2; do
+            d="${want%%:*}"; n="${want##*:}"
+            for p in index.html en/index.html; do
+              got=$(grep -o '<strong><svg aria-hidden="true" focusable="false" class="lucide ' "$RUNNER_TEMP/$d/$p" | wc -l)
+              test "$got" -eq "$n" || { echo "$d/$p has $got tile icons, want $n"; exit 1; }
+            done
+          done
+          # (No script: sitecheck, below, refuses a <script> in every page.)
+
+      - name: Check that nothing loads off-site
+        working-directory: tools/sitecheck
+        run: |
+          set -eu
+          go run . "$RUNNER_TEMP/prod"
+          go run . "$RUNNER_TEMP/staging"
+          # Home pages (fr, en): no eyebrow line, "DGRI" linked to its page.
+          go run . home "$RUNNER_TEMP/prod"
+          go run . home "$RUNNER_TEMP/staging"
