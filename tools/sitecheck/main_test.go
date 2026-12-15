@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -136,15 +137,21 @@ func (brokenReader) Read([]byte) (int, error) { return 0, errors.New("boom") }
 // Every failure to read is an error: a page that cannot be read is not a page
 // that is clean.
 func TestUnreadableIsAnError(t *testing.T) {
+	// A guard that is missing must show as a failed assertion, not a crash.
+	defer func() {
+		if r := recover(); r != nil {
+			t.Errorf("crashed instead of returning an error: %v", r)
+		}
+	}()
 	if _, err := htmlRefs("x.html", brokenReader{}); err == nil {
 		t.Error("a page whose bytes cannot be read must be an error")
 	}
-	if _, _, err := Check(filepath.Join(t.TempDir(), "missing")); err == nil {
-		t.Error("a missing directory must be an error")
+	if _, _, err := Check(filepath.Join(t.TempDir(), "missing")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a missing directory must be reported as missing, got %v", err)
 	}
 	dir := site(t, map[string]string{"ok.html": "<p>x"})
-	if _, err := readBounded(filepath.Join(dir, "absent.html")); err == nil {
-		t.Error("a missing file must be an error")
+	if _, err := readBounded(filepath.Join(dir, "absent.html")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a missing file must be reported as missing, got %v", err)
 	}
 	if _, err := readBounded(dir); err == nil {
 		t.Error("a directory read as a file must be an error")
