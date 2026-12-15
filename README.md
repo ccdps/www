@@ -54,6 +54,9 @@ set by `params.domain`. The visible title is `title` (fr) and
   (`url()`, `src()`, `image-set()`, `@import`) is judged, a malformed `url()`
   being refused (`data:` allowed there); every string of a `.webmanifest` is
   checked.
+  `go run . home <built-dir>` checks the fr and en home pages: no `eyebrow`
+  element, and the label links only the acronym "DGRI" to its ministry page
+  (the `label` param is Markdown, like `credit`).
   Run it by hand with `cd tools/sitecheck && go run . <built-dir>`. The Go tools
   need Go 1.26 (pinned in the workflow with `actions/setup-go`).
 

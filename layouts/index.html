@@ -18,9 +18,8 @@
     <source srcset="/img/mark-inverse.svg" media="(prefers-color-scheme: dark)">
     <img src="/img/mark-colour.svg" width="72" height="72" alt="">
   </picture>
-  <p class="eyebrow">{{ site.Params.eyebrow }}</p>
   <h1>{{ site.Title }}</h1>
-  <p class="label">{{ site.Params.label }}</p>
+  <p class="label">{{ site.Params.label | markdownify }}</p>
   <p class="tagline">{{ site.Params.tagline }}</p>
   <ul class="cards" aria-label="{{ site.Params.servicesLabel }}">
     <li><a href="https://login.{{ $d }}/"><strong>{{ partial "icon.html" "key-round" }}{{ site.Params.cLogin }}</strong><span>{{ site.Params.cLoginText }}</span></a></li>

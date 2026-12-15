@@ -81,3 +81,6 @@ jobs:
           set -eu
           go run . "$RUNNER_TEMP/prod"
           go run . "$RUNNER_TEMP/staging"
+          # Home pages (fr, en): no eyebrow line, "DGRI" linked to its page.
+          go run . home "$RUNNER_TEMP/prod"
+          go run . home "$RUNNER_TEMP/staging"

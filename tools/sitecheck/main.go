@@ -49,6 +49,9 @@ import (
 const maxFile = 32 << 20
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "home" {
+		os.Exit(runHome(os.Args[2]))
+	}
 	if len(os.Args) != 2 {
 		fmt.Fprintln(os.Stderr, "usage: sitecheck <built-site-dir>")
 		os.Exit(2)
