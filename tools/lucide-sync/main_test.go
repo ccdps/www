@@ -51,6 +51,57 @@ func TestExtractCopiesOnlyNamedIcons(t *testing.T) {
 	}
 }
 
+func gz(b []byte) []byte {
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	_, _ = zw.Write(b)
+	zw.Close()
+	return buf.Bytes()
+}
+
+// Every failure on the way is an error, never a half-written success.
+func TestExtractErrors(t *testing.T) {
+	good := tarball(map[string]string{"package/LICENSE": "ISC", "package/icons/users.svg": "<svg/>"})
+
+	if err := extract([]byte("not gzip"), []string{"users"}, t.TempDir()); err == nil {
+		t.Error("a tarball that is not gzip must be refused")
+	}
+
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := extract(good, []string{"users"}, filepath.Join(file, "sub")); err == nil || !strings.Contains(err.Error(), "mkdir") {
+		t.Errorf("an output directory that cannot be made must be reported as such, got %v", err)
+	}
+
+	if err := extract(gz(bytes.Repeat([]byte{0xff}, 600)), []string{"users"}, t.TempDir()); err == nil {
+		t.Error("a corrupt tar stream must be an error")
+	}
+
+	var trunc bytes.Buffer
+	zw := gzip.NewWriter(&trunc)
+	tw := tar.NewWriter(zw)
+	_ = tw.WriteHeader(&tar.Header{Name: "package/icons/users.svg", Mode: 0o644, Size: 100})
+	_, _ = tw.Write([]byte("<svg"))
+	zw.Close() // the tar is cut inside the entry
+	cut := t.TempDir()
+	if err := extract(trunc.Bytes(), []string{"users"}, cut); err == nil {
+		t.Error("an entry cut short must be an error")
+	}
+	if _, err := os.Stat(filepath.Join(cut, "users.svg")); err == nil {
+		t.Error("a truncated icon was written")
+	}
+
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "users.svg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := extract(good, []string{"users"}, dir); err == nil {
+		t.Error("a file that cannot be written must be an error")
+	}
+}
+
 // The vendored files are the pinned release's: licence header, no script, and
 // exactly the icons this tool names (plus the LICENSE).
 func TestVendoredIcons(t *testing.T) {
